@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Things Chrome draws outside the page, one button each, for the scratch-Chrome tests. What each
+     returned is kept in window.results. -->
+<meta charset="utf-8">
+<title>Outside the page</title>
+<style>
+  body { font: 18px system-ui; margin: 16px; }
+  button, a, input { display: block; font: inherit; padding: 12px 16px; margin: 8px 0; }
+</style>
+<button id="alert">Alert</button>
+<button id="confirm">Confirm</button>
+<button id="prompt">Prompt</button>
+<input id="file" type="file">
+<button id="popup">Popup</button>
+<a id="away" href="#">Other site</a>
+<script>
+  window.results = [];
+  const r = (x) => window.results.push(x);
+  document.getElementById("alert").onclick = () => r({ alert: alert("ALERT from the page") });
+  document.getElementById("confirm").onclick = () => r({ confirm: confirm("Confirm from the page?") });
+  document.getElementById("prompt").onclick = () => r({ prompt: prompt("Prompt from the page", "") });
+  document.getElementById("file").onchange = () => r({ file: "changed" });
+  document.getElementById("file").onclick = () => r({ file: "clicked" });
+  document.getElementById("popup").onclick = () => r({ popup: !!window.open(`${location.origin}/eventlog`, "_blank") });
+  // The same server on the other loopback name, so the registrable "domain" (the host) changes.
+  const other = location.hostname === "127.0.0.1" ? "localhost" : "127.0.0.1";
+  document.getElementById("away").href = `${location.protocol}//${other}:${location.port}/outside?SECRETPATH=1#frag`;
+</script>

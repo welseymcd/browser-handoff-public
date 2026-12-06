@@ -1,0 +1,35 @@
+# The end update for a handoff that ended (the first one, given up). It is passive, as the service sends it,
+# so iOS shows no banner even with the app in front: it goes to Notification Center, and is opened there.
+# The app shows its ended screen, and from there the owner returns to the list.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Waiting handoffs"
+    timeout: 20000
+- runScript:
+    file: push.js
+    env:
+      PUSH: ended
+# Notification Center, pulled down from the top edge; the newest notification sits low on that screen.
+- swipe:
+    start: "30%,0%"
+    end: "30%,70%"
+    duration: 600
+- waitForAnimationToEnd
+- takeScreenshot: push-ended
+# Opened by swiping it right, iOS's "Open": the same default action as a tap. A tap from Maestro on this
+# screen is read as the start of a swipe and only reveals the button.
+- swipe:
+    start: "10%,81%"
+    end: "95%,81%"
+    duration: 400
+- extendedWaitUntil:
+    visible: "Handoff ended"
+    timeout: 20000
+- assertVisible: "Gave up"
+- tapOn: "Back to waiting handoffs"
+- extendedWaitUntil:
+    visible: "Waiting handoffs"
+    timeout: 15000

@@ -1,0 +1,27 @@
+# Open by link: the handoff's live view, and a tap in it that the run then checks reached the page.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+# A link sent while the app is still starting is lost, so wait for its first screen.
+- extendedWaitUntil:
+    visible: "Waiting handoffs"
+    timeout: 20000
+- openLink: ${APP_URL}
+# Maestro opens links through Safari, which asks before handing one to the app.
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 30000
+- assertVisible: "Can't solve"
+# The address strip shows the tab's hostname once the live view is connected.
+- extendedWaitUntil:
+    visible: "127.0.0.1"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: live
+# Inside the picture of the page, which the live view centres in its area.
+- tapOn:
+    point: "50%,48%"

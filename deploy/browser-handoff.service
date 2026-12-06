@@ -1,0 +1,17 @@
+# Browser Handoff as a systemd user unit. Installed by `just deploy` into ~/.config/systemd/user/.
+# Before the first deploy, set --link-base to the HTTPS address that reaches 127.0.0.1:3928 on your
+# private network, and --chrome if your Chrome's debugging endpoint is elsewhere.
+# Deliberately no dependency on a Chrome unit: a Chrome restart fails open handoffs, it does not stop this.
+[Unit]
+Description=Browser Handoff: hands one live Chrome tab to the owner's phone
+Documentation=https://github.com/welseymcd/browser-handoff-public
+
+[Service]
+# The Apple push settings (deploy/apns.env.example). Optional: without the file the service runs with pushes off.
+EnvironmentFile=-%h/.config/browser-handoff/apns.env
+ExecStart=%h/.local/bin/browser-handoff serve --port 3928 --chrome http://127.0.0.1:9222 --link-base https://handoff.example.com
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

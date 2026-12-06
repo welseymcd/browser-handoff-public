@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- For the typing tests: a text field, a native dropdown and a tall page. Every key and input event the
+     page sees is kept in window.events; the dropdown's changes in window.changes. -->
+<meta charset="utf-8">
+<title>Typing</title>
+<style>
+  body { font: 18px system-ui; margin: 0; height: 4000px; background: linear-gradient(#fff, #9ab); }
+  #f { position: absolute; left: 40px; top: 40px; width: 400px; font: 22px system-ui; padding: 10px; }
+  #s { position: absolute; left: 40px; top: 120px; width: 300px; font: 22px system-ui; padding: 10px; }
+</style>
+<input id="f" autocomplete="off">
+<select id="s">
+  <option value="ca">Canada</option>
+  <option value="mx">Mexico</option>
+  <option value="us">United States</option>
+  <option value="uk">United Kingdom</option>
+</select>
+<script>
+  window.events = [];
+  window.changes = [];
+  for (const t of ["keydown", "keypress", "beforeinput", "input", "keyup", "paste", "copy", "cut"])
+    addEventListener(t, (e) => window.events.push({
+      type: e.type, trusted: e.isTrusted, target: e.target.id, key: e.key, code: e.code, keyCode: e.keyCode,
+      shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, inputType: e.inputType, data: e.data,
+    }), true);
+  document.getElementById("s").addEventListener("change", (e) => window.changes.push(e.target.value));
+</script>

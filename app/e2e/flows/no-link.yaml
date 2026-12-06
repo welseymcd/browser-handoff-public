@@ -1,0 +1,29 @@
+# Opened by hand: the list of waiting handoffs, empty. On this first launch the app asks for notification
+# permission and registers with the development instance (the run then checks its devices file).
+# A link that is not a handoff link on the service's hosts is refused; from there the owner returns to the list.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+    permissions:
+      notifications: allow
+# A link prompt left over from an interrupted run would cover the app.
+- tapOn:
+    text: "Cancel"
+    optional: true
+- extendedWaitUntil:
+    visible: "No handoffs waiting"
+    timeout: 20000
+- takeScreenshot: no-link
+- openLink: "browserhandoff://open?link=https%3A%2F%2Fexample.com%2Fh%2Fh_00000000000000000000000000000000"
+# Maestro opens links through Safari, which asks before handing one to the app.
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Not a handoff link"
+    timeout: 10000
+- tapOn: "Back to waiting handoffs"
+- extendedWaitUntil:
+    visible: "No handoffs waiting"
+    timeout: 10000

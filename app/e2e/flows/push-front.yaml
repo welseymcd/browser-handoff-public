@@ -1,0 +1,24 @@
+# A handoff notification tapped while the app is in front, on the list: it shows as a banner, and the tap
+# opens that handoff's live view. The push is the exact payload the service builds (e2e/payload.ts),
+# delivered with `xcrun simctl push`; Maestro cannot see the banner, so it taps where the banner is.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Waiting handoffs"
+    timeout: 20000
+- runScript:
+    file: push.js
+    env:
+      PUSH: created
+- takeScreenshot: push-front
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 30000
+- assertVisible: "Can't solve"
+- extendedWaitUntil:
+    visible: "127.0.0.1"
+    timeout: 15000

@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- Records what each input event looks like to a page, in window.events, for the scratch-Chrome tests. -->
+<meta charset="utf-8">
+<title>Event log</title>
+<style>
+  body { font: 18px system-ui; margin: 16px; }
+  button { font: inherit; padding: 14px 18px; }
+  iframe { width: 320px; height: 90px; border: 2px solid #888; margin-top: 16px; display: block; }
+</style>
+<button id="b">Click target</button>
+<iframe id="f"></iframe>
+<script>
+  const framed = window !== window.top;
+  window.events = [];
+  let moves = 0;
+  const record = (e) => {
+    const r = { type: e.type, trusted: e.isTrusted, frame: framed, buttons: e.buttons, movesBefore: moves };
+    if ("pointerType" in e) Object.assign(r, { pointerType: e.pointerType, pressure: e.pressure });
+    if (framed) parent.postMessage(r, "*");
+    else window.events.push(r);
+    if (e.type === "click") moves = 0;
+  };
+  for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) addEventListener(t, record, true);
+  addEventListener("mousemove", (e) => { if (e.isTrusted) moves++; }, true);
+  if (framed) {
+    document.body.innerHTML = '<button id="x" style="font:18px system-ui;padding:14px">Cross-origin button</button>';
+  } else {
+    addEventListener("message", (e) => window.events.push(e.data));
+    // The same page on the other loopback name, so the frame is cross-origin.
+    const other = location.hostname === "127.0.0.1" ? "localhost" : "127.0.0.1";
+    document.getElementById("f").src = `${location.protocol}//${other}:${location.port}/eventlog`;
+  }
+</script>

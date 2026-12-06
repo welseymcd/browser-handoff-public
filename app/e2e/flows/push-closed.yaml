@@ -1,0 +1,18 @@
+# A handoff notification tapped while the app is closed: it launches the app straight into the live view.
+appId: ${APP_ID}
+---
+- stopApp
+- runScript:
+    file: push.js
+    env:
+      PUSH: created
+- takeScreenshot: push-closed
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 30000
+- assertVisible: "Can't solve"
+- extendedWaitUntil:
+    visible: "127.0.0.1"
+    timeout: 15000

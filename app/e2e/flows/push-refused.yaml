@@ -1,0 +1,22 @@
+# A push whose link fails the link check (another host) opens nothing: the app stays on the list.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Waiting handoffs"
+    timeout: 20000
+- runScript:
+    file: push.js
+    env:
+      PUSH: refused
+- takeScreenshot: push-refused
+- tapOn:
+    point: "50%,10%"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible: "Done"
+    timeout: 3000
+- assertVisible: "Waiting handoffs"
+- assertNotVisible: "Not a handoff link"
+- assertNotVisible: "Can't solve"

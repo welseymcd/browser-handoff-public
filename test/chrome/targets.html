@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Targets for the gesture tests: a slider to drag and a 3x3 grid of tile-sized (126 px) targets, as in a
+     reCAPTCHA image challenge. Every input event the page sees is kept in window.events; tile clicks in
+     window.hits. -->
+<meta charset="utf-8">
+<title>Targets</title>
+<style>
+  body { font: 15px system-ui; margin: 0; background: #f4f4f4; }
+  #sl { position: absolute; left: 40px; top: 40px; width: 300px; height: 24px; margin: 0; }
+  #grid { position: absolute; left: 560px; top: 90px; display: grid; grid-template-columns: repeat(3, 126px); gap: 4px; padding: 3px; background: #fff; }
+  #grid button { width: 126px; height: 126px; border: 0; background: #b7c9a8; font: 22px system-ui; }
+  #grid button:nth-child(2n) { background: #a8b8c9; }
+</style>
+<input type="range" id="sl" min="0" max="100" value="0">
+<div id="grid"></div>
+<script>
+  window.events = [];
+  window.hits = [];
+  const types = ["pointerdown", "pointermove", "pointerup", "mousedown", "mousemove", "mouseup", "click", "wheel", "touchstart", "keydown"];
+  for (const t of types) addEventListener(t, (e) => window.events.push({ type: e.type, trusted: e.isTrusted, buttons: e.buttons, pointerType: e.pointerType }), true);
+  const grid = document.getElementById("grid");
+  for (let n = 1; n <= 9; n++) {
+    const b = document.createElement("button");
+    b.id = `tile${n}`;
+    b.textContent = n;
+    b.onclick = (e) => window.hits.push({ tile: n, trusted: e.isTrusted });
+    grid.append(b);
+  }
+  // A click anywhere else is a miss.
+  addEventListener("click", (e) => { if (!e.target.id?.startsWith("tile")) window.hits.push({ tile: 0 }); });
+</script>

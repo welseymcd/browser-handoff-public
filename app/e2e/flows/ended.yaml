@@ -1,0 +1,35 @@
+# Can't solve, confirmed through the page's confirm prompt, ends the handoff; the app shows its ended screen,
+# and from there the owner returns to the list, now empty. The same link opened again answers from the
+# record, and the app shows the same screen.
+appId: ${APP_ID}
+---
+- tapOn: "Can't solve"
+- extendedWaitUntil:
+    visible: "Give up on this handoff.*"
+    timeout: 10000
+- tapOn: "Ok"
+- extendedWaitUntil:
+    visible: "Handoff ended"
+    timeout: 15000
+- assertVisible: "Gave up"
+- assertNotVisible: "Done"
+- takeScreenshot: ended
+- tapOn: "Back to waiting handoffs"
+- extendedWaitUntil:
+    visible: "No handoffs waiting"
+    timeout: 15000
+- launchApp:
+    stopApp: true
+# A link sent while the app is still starting is lost, so wait for its first screen.
+- extendedWaitUntil:
+    visible: "Waiting handoffs"
+    timeout: 20000
+- openLink: ${APP_URL}
+# Maestro opens links through Safari, which asks before handing one to the app.
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Handoff ended"
+    timeout: 20000
+- assertVisible: "Gave up"

@@ -1,0 +1,12 @@
+# The host answers now: Retry recovers to the live view of the same handoff.
+appId: ${APP_ID}
+---
+- assertVisible: "Can't reach the handoff service. Turn on Tailscale"
+- tapOn: "Retry"
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 30000
+- assertVisible: "Can't solve"
+- extendedWaitUntil:
+    visible: "127.0.0.1"
+    timeout: 15000

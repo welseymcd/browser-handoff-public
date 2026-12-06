@@ -1,0 +1,19 @@
+# A handoff link whose host does not answer (a loopback port with nothing on it, test builds only).
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+# A link sent while the app is still starting is lost, so wait for its first screen.
+- extendedWaitUntil:
+    visible: "Waiting handoffs"
+    timeout: 20000
+- openLink: ${APP_URL}
+# Maestro opens links through Safari, which asks before handing one to the app.
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Can't reach the handoff service. Turn on Tailscale"
+    timeout: 20000
+- assertVisible: "Retry"
+- takeScreenshot: unreachable

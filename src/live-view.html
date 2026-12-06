@@ -1,0 +1,594 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#131824">
+<title>Browser Handoff</title>
+<style>
+  /* Dark only: the tab's picture is usually a white page, and a dark frame keeps it the brightest
+     thing on screen, the same at night as by day. One neutral family, one accent (--action). */
+  :root {
+    color-scheme: dark;
+    --ground: #0a0d14;     /* the picture area */
+    --surface: #131824;    /* address strip, bar, sheet */
+    --raised: #1e2533;     /* every button and notice */
+    --raised-2: #283042;   /* a hovered button */
+    --line: rgb(233 237 243 / 0.13);
+    --line-strong: rgb(233 237 243 / 0.28);
+    --ink: #e9edf3;
+    --muted: #9aa3b2;
+    --action: #5ab9fc;     /* Done, OK, armed tools, focus */
+    --action-ink: #0a0d14;
+    --action-tint: rgb(90 185 252 / 0.16);
+    --danger: #ff8a7a;     /* Not secure */
+    --caution: #f2b544;    /* a change of site, a lost connection */
+    --caution-ink: #1b1403;
+    --r-sm: 8px; --r-md: 12px; --r-lg: 20px; --r-pill: 999px;
+    --t-cap: min(0.8125rem, 15px); /* tool captions stop growing so six tools still fit a row */
+    --t-body: 1rem;
+    --t-ui: 1.0625rem;
+    --t-title: 1.375rem;
+    --m-in: 150ms; --m-out: 120ms; --m-press: 90ms; --m-panel: 200ms;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --safe-l: max(12px, env(safe-area-inset-left));
+    --safe-r: max(12px, env(safe-area-inset-right));
+  }
+  /* -apple-system-body follows the phone's text size; elsewhere 16px. */
+  html { font: -apple-system-body; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--ground); color: var(--ink); }
+  html { font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; flex-direction: column; height: 100dvh; font-size: var(--t-body); line-height: 1.35; }
+  ::selection { background: var(--action-tint); }
+  [hidden] { display: none !important; }
+  svg.i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Buttons: one secondary look (raised, hairline) and one primary (the accent, filled). */
+  button {
+    -webkit-appearance: none; appearance: none; margin: 0; font: inherit; color: var(--ink); cursor: pointer; touch-action: manipulation;
+    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1;
+    min-width: 0; min-height: 44px; padding: 0 10px; box-sizing: border-box;
+    border-radius: var(--r-md); border: 1px solid var(--line); background: var(--raised);
+    font-size: var(--t-ui); font-weight: 500;
+    transition: background-color var(--m-out) var(--ease), border-color var(--m-out) var(--ease), color var(--m-out) var(--ease), transform var(--m-out) var(--ease);
+  }
+  button.primary { background: var(--action); border-color: transparent; color: var(--action-ink); font-weight: 650; }
+  button:active { transform: translateY(1px) scale(0.985); transition-duration: var(--m-press); }
+  @media (hover: hover) and (pointer: fine) {
+    button:hover { background: var(--raised-2); transform: translateY(-1px); transition-duration: var(--m-in); }
+    button.primary:hover { background: color-mix(in srgb, var(--action) 86%, var(--ink)); }
+    button:active { transform: translateY(1px) scale(0.985); }
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; transition: none; }
+  /* An armed tool (Drag, Keyboard, Keys): tinted, ringed, and marked with a dot, not by colour alone. */
+  button.on { background: var(--action-tint); border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); color: var(--action); }
+  button.on::after { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--action); }
+
+  /* The address strip: which site the owner is acting on, always in view. */
+  #strip { padding: max(8px, env(safe-area-inset-top)) var(--safe-r) 8px var(--safe-l); background: var(--surface); border-bottom: 1px solid var(--line); }
+  #strip .cap { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 6px 14px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--raised); border: 1px solid var(--line); }
+  #strip .cap .warn { display: none; color: var(--danger); }
+  #strip .cap .globe { color: var(--muted); }
+  #strip .cap:has(.insecure) { border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+  #strip .cap:has(.insecure) .warn { display: block; }
+  #strip .cap:has(.insecure) .globe { display: none; }
+  #site { min-width: 0; font-size: var(--t-ui); font-weight: 650; text-align: center; overflow-wrap: anywhere; }
+  /* The registrable domain bright, the rest dim. */
+  #site .sub { color: var(--muted); font-weight: 400; }
+  #site .insecure { margin-left: 8px; color: var(--danger); font-weight: 600; white-space: nowrap; }
+  /* A lost connection, while the page reconnects by itself. */
+  #link { display: none; align-items: center; justify-content: center; gap: 8px; padding: 6px var(--safe-r) 6px var(--safe-l); background: var(--surface); border-bottom: 1px solid var(--line); color: var(--caution); font-size: var(--t-body); font-weight: 500; }
+  body.offline #link { display: flex; }
+  body.elsewhere #link, body.ended #link { display: none; }
+
+  /* Notices: what Chrome draws outside the page, and a change of site. Each stays until tapped away. */
+  #notices { display: flex; flex-direction: column; gap: 8px; padding: 0 var(--safe-r) 0 var(--safe-l); background: var(--surface); }
+  #notices:not(:empty) { padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  #notices button { justify-content: flex-start; gap: 10px; padding: 10px 12px; text-align: left; font-size: var(--t-body); line-height: 1.3; }
+  #notices button .x { margin-left: auto; width: 18px; height: 18px; opacity: 0.75; }
+  #notices button.moved { background: var(--caution); border-color: transparent; color: var(--caution-ink); font-size: var(--t-ui); font-weight: 650; }
+  body.elsewhere #notices, body.elsewhere #sheet { display: none; }
+
+  /* The picture area: the view owns zoom and pan, so the page itself never scrolls or zooms. */
+  #page { position: relative; flex: 1; overflow: hidden; background: var(--ground); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #screen { position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; pointer-events: none; }
+  #wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted); pointer-events: none; }
+  body.placed #wait { display: none; }
+  .spin { width: 18px; height: 18px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: currentColor; animation: spin 0.9s linear infinite; }
+  #wait .spin { width: 28px; height: 28px; border-width: 2.5px; border-top-color: var(--action); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* The bar: tools on top, the two ways to finish below. */
+  #bar { display: flex; flex-direction: column; gap: 8px; padding: 8px var(--safe-r) max(8px, env(safe-area-inset-bottom)) var(--safe-l); background: var(--surface); border-top: 1px solid var(--line); }
+  .row { display: flex; gap: 8px; }
+  .tools button { flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 2px; font-size: var(--t-cap); font-weight: 500; line-height: 1.15; white-space: nowrap; }
+  .tools #zout, .tools #zin { flex: 0 0 44px; }
+  .tools #fit { flex: 1.3; }
+  #fit .page, #fit.ongate .gate { display: none; }
+  #fit.ongate .page { display: block; }
+  /* Too narrow for captions (six tools under 430px, five under 340px): the icons stay, and the
+     captions stay as the buttons' names for VoiceOver. */
+  @media (max-width: 429px) { .tools:has(#fit:not([hidden])) .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @media (max-width: 339px) { .tools .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  /* Can't solve takes its label's width; Done takes the rest, so it is always the wide one. */
+  #giveup { flex: 0 0 auto; min-height: 52px; padding: 0 20px; white-space: nowrap; font-size: min(var(--t-ui), 22px); }
+  #done { flex: 1 1 0; min-height: 52px; font-size: min(1.1875rem, 24px); }
+  /* The Keys panel, above the tools when Keys is on: the same buttons, keyed. */
+  #keypanel { display: none; flex-direction: column; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  #keypanel.open { display: flex; }
+  #keypanel .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) repeat(2, minmax(0, 1.4fr)); }
+  #keypanel .row + .row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #keypanel button { padding: 0 4px; font-size: min(var(--t-ui), 20px); }
+  #keypanel svg.i { width: 20px; height: 20px; }
+  @media (max-width: 429px) { #keypanel .kcap { display: none; } }
+
+  /* A page's dialog: a sheet over the picture, labelled with the site it came from. */
+  #sheet { position: fixed; inset: 0; display: none; align-items: flex-end; background: rgb(5 7 12 / 0.62); z-index: 5; }
+  #sheet.open { display: flex; }
+  #sheet > div { width: 100%; box-sizing: border-box; padding: 18px var(--safe-r) max(16px, env(safe-area-inset-bottom)) var(--safe-l); background: var(--surface); border-top: 1px solid var(--line); border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: 0 -12px 32px rgb(0 0 0 / 0.35); }
+  #sheet.open > div { animation: rise var(--m-panel) var(--ease); }
+  @keyframes rise { from { transform: translateY(24px); opacity: 0.6; } }
+  #sheet .head { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  #sheet .head svg.i { width: 18px; height: 18px; }
+  #sheet .from { font-size: var(--t-body); overflow-wrap: anywhere; }
+  #sheet .msg { max-height: 40vh; overflow: auto; margin: 10px 0 16px; font-size: var(--t-ui); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #sheet .msg:empty { display: none; }
+  #sheet .head + .msg:empty + input, #sheet .head + .msg:empty + input[hidden] + .row { margin-top: 16px; }
+  #sheet input { width: 100%; box-sizing: border-box; min-height: 48px; margin-bottom: 16px; padding: 0 12px; font: inherit; font-size: max(16px, var(--t-ui)); color: var(--ink); caret-color: var(--action); border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--ground); transition: border-color var(--m-in) var(--ease), box-shadow var(--m-in) var(--ease); }
+  #sheet input:focus { outline: none; border-color: var(--action); box-shadow: 0 0 0 3px var(--action-tint); }
+  #sheet .row button { min-height: 48px; }
+
+  /* Another device, and the end: one centred mark, a title, one line. */
+  #ended, #elsewhere { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px 24px max(24px, env(safe-area-inset-bottom)); text-align: center; }
+  body.elsewhere #page, body.elsewhere #bar { display: none; }
+  body.elsewhere #elsewhere, body.ended #ended { display: flex; }
+  .mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; background: var(--raised); border: 1px solid var(--line); color: var(--muted); }
+  .mark svg.i { width: 30px; height: 30px; }
+  #ended[data-how="resolved"] .mark { color: var(--action); }
+  #ended[data-how="failed"] .mark { color: var(--danger); }
+  #ended h1, #elsewhere b { margin: 0; font-size: var(--t-title); font-weight: 650; line-height: 1.25; text-wrap: balance; }
+  #ended p, #elsewhere p { margin: 0; max-width: 32ch; color: var(--muted); font-size: var(--t-body); }
+  #ended .how { color: var(--ink); font-size: var(--t-ui); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition-property: background-color, border-color, color, opacity !important; }
+    button:active, button:hover { transform: none !important; }
+    button:active { background: var(--ground); }
+    button.primary:active { background: color-mix(in srgb, var(--action) 78%, black); }
+  }
+  /* The hidden input that raises the iPhone keyboard. 16px so Safari does not zoom when it is focused. */
+  #kb { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; caret-color: transparent; }
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21c-2.5-2.6-3.75-5.6-3.75-9S9.5 5.6 12 3z"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.25v.01"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.75-4.75M7.75 10.5h5.5"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.75-4.75M7.75 10.5h5.5M10.5 7.75v5.5"/></symbol>
+  <symbol id="i-gate" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></symbol>
+  <symbol id="i-drag" viewBox="0 0 24 24"><circle cx="6" cy="17.5" r="2.25"/><path d="M8.2 16C11 12.5 13.5 9.5 18.5 7.5"/><path d="m14.75 6 3.75 1.5-1.5 3.75"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 9.75h.01M10 9.75h.01M13.5 9.75h.01M17 9.75h.01M8 14.5h8" stroke-width="2"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="9" y="4" width="6" height="6" rx="1.2"/><rect x="2.5" y="13" width="6" height="6" rx="1.2"/><rect x="9" y="13" width="6" height="6" rx="1.2"/><rect x="15.5" y="13" width="6" height="6" rx="1.2"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-scroll-up" viewBox="0 0 24 24"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></symbol>
+  <symbol id="i-scroll-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-backspace" viewBox="0 0 24 24"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7 6-7z"/><path d="m12 9.5 5 5M17 9.5l-5 5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8l-5-5z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="8" width="13" height="12" rx="1.5"/><path d="M8 4.5h11.5A1.5 1.5 0 0 1 21 6v10"/></symbol>
+  <symbol id="i-moved" viewBox="0 0 24 24"><path d="M3.5 12h13M12 6.5l5.5 5.5-5.5 5.5M20.5 4v16"/></symbol>
+  <symbol id="i-devices" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="13" height="10" rx="1.5"/><path d="M5.5 18.5h7"/><rect x="17" y="8" width="4.5" height="11.5" rx="1.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h12l-2.5 4 2.5 4h-12"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.25 2"/></symbol>
+</svg>
+<header id="strip"><div class="cap"><svg class="i globe" aria-hidden="true"><use href="#i-globe"/></svg><svg class="i warn" aria-hidden="true"><use href="#i-warn"/></svg><div id="site">&nbsp;</div></div></header>
+<div id="link" role="status"><span class="spin"></span>Connection lost. Reconnecting…</div>
+<div id="notices"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-from"><div>
+  <div class="head"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><div class="from" id="sheet-from"></div></div>
+  <div class="msg"></div>
+  <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Answer">
+  <div class="row"><button id="no">Cancel</button><button id="yes" class="primary">OK</button></div>
+</div></div>
+<div id="page"><img id="screen" draggable="false" alt=""><div id="wait" role="status"><span class="spin"></span>Waiting for the tab's picture</div></div>
+<div id="ended"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><h1>Handoff ended</h1><p class="how"></p><p>You can close this page.</p></div>
+<div id="elsewhere"><span class="mark"><svg class="i" aria-hidden="true"><use href="#i-devices"/></svg></span><b>Being handled on another device</b><p>Only the device that opened this link first can act on it.</p></div>
+<div id="bar">
+  <div id="keypanel">
+    <div class="row"><button data-k="ArrowLeft" aria-label="Left"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button><button data-k="ArrowUp" aria-label="Up"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button><button data-k="ArrowDown" aria-label="Down"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></button><button data-k="ArrowRight" aria-label="Right"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button><button data-scroll="up" aria-label="Scroll page up"><svg class="i" aria-hidden="true"><use href="#i-scroll-up"/></svg><span class="kcap">Scroll</span></button><button data-scroll="down" aria-label="Scroll page down"><svg class="i" aria-hidden="true"><use href="#i-scroll-down"/></svg><span class="kcap">Scroll</span></button></div>
+    <div class="row"><button data-k="Tab">Tab</button><button data-k="Escape">Esc</button><button data-k="Enter">Enter</button><button data-k="Backspace" aria-label="Backspace"><svg class="i" aria-hidden="true"><use href="#i-backspace"/></svg></button></div>
+  </div>
+  <div class="row tools"><button id="fit" hidden><svg class="i gate" aria-hidden="true"><use href="#i-gate"/></svg><svg class="i page" aria-hidden="true"><use href="#i-page"/></svg><span class="cap">Whole page</span></button><button id="zout" aria-label="Zoom out"><svg class="i" aria-hidden="true"><use href="#i-zoom-out"/></svg></button><button id="zin" aria-label="Zoom in"><svg class="i" aria-hidden="true"><use href="#i-zoom-in"/></svg></button><button id="drag" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-drag"/></svg><span class="cap">Drag</span></button><button id="kbd" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-keyboard"/></svg><span class="cap">Keyboard</span></button><button id="keys" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-keys"/></svg><span class="cap">Keys</span></button></div>
+  <div class="row"><button id="giveup">Can't solve</button><button id="done" class="primary">Done</button></div>
+</div>
+<!-- Typing goes through this input. one-time-code: iOS offers a code from Messages, and nothing else
+     (no saved passwords, cards or contact details); not in a form, and named nothing like a login field. -->
+<input id="kb" type="text" inputmode="text" autocomplete="one-time-code" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="enter" aria-label="Type on the page" data-1p-ignore data-lpignore="true" data-form-type="other">
+<script>
+  const $ = (id) => document.getElementById(id);
+  const img = $("screen");
+  let frame = null, lastUrl = null, ended = false, ws, retry;
+
+  // The driving device's claim: a secret only the first device to open the link holds, kept in
+  // localStorage so it outlives a reload, a lock or an app switch (Safari and the app's web view
+  // both keep it per origin), with a copy in memory where storage is refused.
+  const claimKey = `browser-handoff:${location.pathname}`;
+  let claimInMemory = null;
+  const readClaim = () => { try { return localStorage.getItem(claimKey) ?? claimInMemory; } catch { return claimInMemory; } };
+  const saveClaim = (c) => { claimInMemory = c; try { localStorage.setItem(claimKey, c); } catch {} };
+
+  function connect() {
+    clearTimeout(retry);
+    if (ended || (ws && ws.readyState <= 1)) return;
+    const sent = readClaim();
+    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${location.pathname}/ws${location.search}`);
+    ws.binaryType = "blob";
+    ws.onopen = () => {
+      linkUp(true);
+      ws.send(JSON.stringify(sent ? { t: "hello", claim: sent } : { t: "hello" }));
+    };
+    ws.onmessage = (e) => {
+      if (typeof e.data !== "string") {
+        const url = URL.createObjectURL(e.data);
+        img.src = url;
+        if (lastUrl) URL.revokeObjectURL(lastUrl);
+        lastUrl = url;
+        shown();
+        return;
+      }
+      const m = JSON.parse(e.data);
+      if (m.t === "frame") frame = m;
+      else if (m.t === "site") { document.body.classList.remove("elsewhere"); showSite(m); }
+      else if (m.t === "gate") gate = { x: m.x, y: m.y, w: m.w, h: m.h };
+      else if (m.t === "claim") saveClaim(m.claim);
+      else if (m.t === "elsewhere") showElsewhere(sent);
+      else if (m.t === "ended") showEnded(m.how, m.detail);
+      else outside(m);
+    };
+    // 4000: this device opened the link again elsewhere (another tab); come back only when shown.
+    ws.onclose = (e) => {
+      if (!ended && e.code !== 4000) { retry = setTimeout(connect, 1000); linkUp(false); }
+    };
+  }
+  // "Connection lost" shows only when the link stays down past a moment, so a quick reconnect after a
+  // lock or an app switch does not flash it.
+  let downTimer = null;
+  function linkUp(up) {
+    if (up || ended) {
+      clearTimeout(downTimer); downTimer = null;
+      document.body.classList.remove("offline");
+    } else if (!downTimer) downTimer = setTimeout(() => document.body.classList.add("offline"), 1500);
+  }
+  connect();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") connect(); });
+  window.addEventListener("pageshow", connect);
+
+  function showElsewhere(sent) {
+    document.body.classList.add("elsewhere");
+    img.removeAttribute("src");
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = null;
+    // Another load in this same browser may have claimed it a moment ago: then this one drives.
+    if (readClaim() && readClaim() !== sent) ws.close();
+  }
+  window.addEventListener("storage", (e) => {
+    if (e.key === claimKey && e.newValue && document.body.classList.contains("elsewhere")) ws.close();
+  });
+
+  function send(m) { if (ws.readyState === 1 && !ended) ws.send(JSON.stringify(m)); }
+
+  // The view: zoom and pan belong to it and send nothing to the page. A frame point (x, y) is drawn
+  // at (x * s + tx, y * s + ty) in the picture area. Frame points are the tab's CSS pixels, taken
+  // from each frame's own size.
+  const vp = $("page");
+  let s = 1, tx = 0, ty = 0, placed = false, gate = null, onGate = false, dragArmed = false;
+  const MAX_SCALE = 4, HOLD_MS = 350, SLOP = 8;
+
+  const minScale = () => vp.clientWidth / frame.w;
+  function apply() {
+    img.style.width = `${frame.w}px`;
+    img.style.height = `${frame.h}px`;
+    img.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
+  }
+  function clampPan() {
+    s = Math.max(minScale(), s);
+    const W = vp.clientWidth, H = vp.clientHeight, pw = frame.w * s, ph = frame.h * s;
+    tx = pw <= W ? (W - pw) / 2 : Math.min(0, Math.max(W - pw, tx));
+    ty = ph <= H ? (H - ph) / 2 : Math.min(0, Math.max(H - ph, ty));
+    apply();
+  }
+  function setOnGate(on) {
+    onGate = on;
+    $("fit").querySelector(".cap").textContent = on ? "Whole page" : "Gate";
+    $("fit").classList.toggle("ongate", on);
+  }
+  function fitWidth() {
+    s = minScale(); tx = 0; ty = 0;
+    setOnGate(false);
+    clampPan();
+  }
+  function zoomToGate() {
+    const pad = 6, W = vp.clientWidth, H = vp.clientHeight;
+    s = Math.min(MAX_SCALE, W / (gate.w + 2 * pad), H / (gate.h + 2 * pad));
+    tx = W / 2 - (gate.x + gate.w / 2) * s;
+    ty = H / 2 - (gate.y + gate.h / 2) * s;
+    setOnGate(true);
+    clampPan();
+  }
+  /** Zooms by f about a point of the picture area, keeping the frame point under it in place. */
+  function zoomBy(f, cx = vp.clientWidth / 2, cy = vp.clientHeight / 2) {
+    const px = (cx - tx) / s, py = (cy - ty) / s;
+    s = Math.max(minScale(), Math.min(MAX_SCALE, s * f));
+    tx = cx - px * s; ty = cy - py * s;
+    if (gate) setOnGate(false);
+    clampPan();
+  }
+
+  // The first picture places the view: on the gate when the consumer gave one, else fit to width.
+  // After that the view never moves by itself, whatever the page does.
+  function shown() {
+    if (!frame) return;
+    if (!placed) {
+      placed = true;
+      document.body.classList.add("placed");
+      $("fit").hidden = !gate;
+      gate ? zoomToGate() : fitWidth();
+    } else clampPan(); // the frame's size may change; the frame point under the view stays put
+  }
+  addEventListener("resize", () => placed && clampPan());
+  // Notices, the Keys panel and the connection line change the picture area's height.
+  if (window.ResizeObserver) new ResizeObserver(() => placed && clampPan()).observe(vp);
+  $("fit").onclick = () => (onGate ? fitWidth() : zoomToGate());
+  $("zin").onclick = () => placed && zoomBy(1.5);
+  $("zout").onclick = () => placed && zoomBy(1 / 1.5);
+  function setDrag(on) { dragArmed = on; $("drag").classList.toggle("on", on); $("drag").setAttribute("aria-pressed", on); }
+  $("drag").onclick = () => setDrag(!dragArmed);
+
+  const toFrame = (cx, cy) => {
+    const r = vp.getBoundingClientRect();
+    return { x: (cx - r.left - tx) / s, y: (cy - r.top - ty) / s };
+  };
+  const inFrame = (p) => p.x >= 0 && p.y >= 0 && p.x < frame.w && p.y < frame.h;
+  const drag = (phase, p) => send({ t: "drag", phase, x: p.x, y: p.y });
+
+  // Gestures. One finger pans; two fingers pinch; neither sends anything. A quick tap clicks where it
+  // lands. Holding still, then moving, presses and drags on the page; so does any drag while Drag is on.
+  const pts = new Map();
+  let g = null;
+  vp.addEventListener("pointerdown", (e) => {
+    if (!placed) return;
+    try { vp.setPointerCapture(e.pointerId); } catch {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      if (g && !g.pinch) {
+        clearTimeout(g.hold);
+        if (g.pressed) drag("release", g.p);
+      }
+      const [a, b] = [...pts.values()], r = vp.getBoundingClientRect();
+      g = { pinch: true, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: s, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top };
+      return;
+    }
+    if (pts.size > 2) return;
+    const p = toFrame(e.clientX, e.clientY);
+    const mine = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, at: performance.now(), moved: false, pressed: false, p };
+    g = mine;
+    if (dragArmed) {
+      if (inFrame(p)) { drag("press", p); mine.pressed = true; }
+    } else {
+      mine.hold = setTimeout(() => {
+        if (g !== mine || mine.moved || !inFrame(mine.p)) return;
+        drag("press", mine.p);
+        mine.pressed = true;
+        navigator.vibrate?.(10);
+      }, HOLD_MS);
+    }
+  });
+  vp.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!g) return;
+    if (g.pinch) {
+      if (pts.size < 2) return;
+      const [a, b] = [...pts.values()];
+      zoomBy((g.s0 * Math.hypot(a.x - b.x, a.y - b.y)) / g.d / s, g.mx, g.my);
+      return;
+    }
+    if (e.pointerId !== g.id) return;
+    const dx = e.clientX - g.lx, dy = e.clientY - g.ly;
+    g.lx = e.clientX; g.ly = e.clientY;
+    if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > SLOP) {
+      g.moved = true;
+      clearTimeout(g.hold);
+    }
+    if (g.pressed) {
+      const p = toFrame(e.clientX, e.clientY);
+      g.p = { x: Math.min(Math.max(p.x, 0), frame.w), y: Math.min(Math.max(p.y, 0), frame.h) };
+      drag("move", g.p);
+    } else if (g.moved) {
+      tx += dx; ty += dy;
+      clampPan();
+    }
+  });
+  function up(e, cancelled) {
+    if (!pts.delete(e.pointerId) || !g) return;
+    if (g.pinch) { if (pts.size === 0) g = null; return; }
+    if (e.pointerId !== g.id) return;
+    clearTimeout(g.hold);
+    if (g.pressed) {
+      drag("release", g.p);
+      setDrag(false);
+    } else if (!cancelled && !g.moved && performance.now() - g.at < HOLD_MS) {
+      const p = toFrame(e.clientX, e.clientY);
+      if (inFrame(p)) send({ t: "tap", x: p.x, y: p.y });
+    }
+    g = null;
+  }
+  vp.addEventListener("pointerup", (e) => up(e, false));
+  vp.addEventListener("pointercancel", (e) => up(e, true));
+  vp.addEventListener("contextmenu", (e) => e.preventDefault());
+  document.addEventListener("gesturestart", (e) => e.preventDefault()); // keep Safari's own pinch out
+
+  // The address strip. Everything here is set as text, never as markup.
+  const span = (text, cls) => Object.assign(document.createElement("span"), { textContent: text, className: cls ?? "" });
+  function showSite(m) {
+    const el = $("site");
+    el.replaceChildren();
+    if (!m.site) return el.append(span("Page with no web address", "sub"));
+    const sub = m.site.endsWith(`.${m.domain}`) ? m.site.slice(0, -m.domain.length) : "";
+    if (sub) el.append(span(sub, "sub"));
+    el.append(span(sub ? m.domain : m.site));
+    if (m.insecure) el.append(span("Not secure", "insecure"));
+  }
+  const named = (host) => host || "a page with no web address";
+
+  // Things Chrome draws outside the page: a dialog is a sheet; the rest are notices.
+  const NS = "http://www.w3.org/2000/svg";
+  function icon(name, cls = "i") {
+    const svg = document.createElementNS(NS, "svg"), use = document.createElementNS(NS, "use");
+    svg.setAttribute("class", cls);
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", `#i-${name}`);
+    svg.append(use);
+    return svg;
+  }
+  function notice(text, cls, onTap, mark) {
+    const b = Object.assign(document.createElement("button"), { className: cls ?? "" });
+    b.append(icon(mark), span(text), span(" Dismiss", "sr"), icon("x", "i x"));
+    b.onclick = () => { b.remove(); onTap?.(); };
+    $("notices").append(b);
+    return b;
+  }
+  let movedNotice = null;
+  function outside(m) {
+    if (m.t === "moved") {
+      movedNotice?.remove();
+      movedNotice = m.now === null ? null : notice(`Now on ${named(m.now)}, was ${named(m.was)}`, "moved", () => send({ t: "dismiss" }), "moved");
+    } else if (m.t === "notice" && m.what === "file") notice("The page asks for a file", "", null, "file");
+    else if (m.t === "notice" && m.what === "window") notice("The page opened another window that can't be shown here", "", null, "window");
+    else if (m.t === "dialog") showDialog(m);
+    else if (m.t === "dialog-closed") $("sheet").classList.remove("open");
+  }
+  function showDialog(m) {
+    const leave = m.kind === "beforeunload";
+    $("sheet").querySelector(".from").textContent = leave
+      ? `${named(m.from)} asks whether to leave this page`
+      : `${named(m.from)} says:`;
+    $("sheet").querySelector(".msg").textContent = m.message;
+    $("answer").hidden = m.kind !== "prompt";
+    $("answer").value = "";
+    $("no").hidden = m.kind === "alert";
+    $("no").textContent = leave ? "Stay" : "Cancel";
+    $("yes").textContent = leave ? "Leave" : "OK";
+    $("sheet").classList.add("open");
+  }
+  function answer(accept) {
+    $("sheet").classList.remove("open");
+    send({ t: "dialog", accept, ...(accept && !$("answer").hidden && { text: $("answer").value }) });
+    $("answer").value = "";
+  }
+  $("yes").onclick = () => answer(true);
+  $("no").onclick = () => answer(false);
+
+  const MARK = { resolved: "check", gave_up: "flag", timed_out: "clock", failed: "warn", cancelled: "x" };
+  const HOW = { resolved: "resolved", gave_up: "gave up", timed_out: "timed out", failed: "failed", cancelled: "cancelled" };
+  function showEnded(how, detail) {
+    if (ended) return;
+    ended = true;
+    img.removeAttribute("src");
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    $("page").remove();
+    $("bar").remove();
+    $("notices").remove();
+    $("sheet").remove();
+    $("kb").remove(); // the keyboard goes down; nothing more can be typed
+    document.body.classList.remove("elsewhere");
+    linkUp(true);
+    document.body.classList.add("ended");
+    $("ended").dataset.how = how;
+    $("ended").querySelector("use").setAttribute("href", `#i-${MARK[how] ?? "x"}`);
+    $("ended").querySelector(".how").textContent = `${HOW[how] ?? String(how).replaceAll("_", " ")}${detail ? ` (${detail})` : ""}`;
+    $("elsewhere").remove();
+    // Tells the Browser Handoff app, when the page is in its web view, so it can show its own ended screen.
+    window.ReactNativeWebView?.postMessage(JSON.stringify({ t: "ended", how, ...(detail && { detail }) }));
+  }
+  // Keyboard and the Keys panel. The phone sends keys as { t: "key", text } (typed characters) or
+  // { t: "key", key } (a panel key), and page scroll as { t: "scroll", dir }; the service builds the
+  // Chrome input. Nothing typed is kept here beyond the hidden input's own value, cleared often.
+  const kb = $("kb");
+  let typed = "", composing = false;
+  const sendKey = (key) => send({ t: "key", key });
+  /** Forget what the hidden input holds: the page's caret has moved, so it no longer sits after it. */
+  const clearTyped = () => { kb.value = ""; typed = ""; };
+  // What iOS put in the input, sent as typing: a key, a paste, a one-time code, dictation, or a
+  // replacement. The part after what is unchanged is deleted with Backspace and the new part typed.
+  function typedChanged() {
+    const now = kb.value;
+    let same = 0;
+    while (same < typed.length && same < now.length && typed[same] === now[same]) same++;
+    if (same > 0 && /[\uD800-\uDBFF]/.test(typed[same - 1])) same--; // never split a surrogate pair
+    const gone = [...typed.slice(same)].length;
+    const added = now.slice(same).replace(/\r\n|[\r\n\t\u2028\u2029]/g, " ").replace(/\p{Cc}/gu, "");
+    typed = now;
+    for (let i = 0; i < gone; i++) sendKey("Backspace");
+    for (let i = 0; i < added.length; i += 1000) send({ t: "key", text: added.slice(i, i + 1000) });
+  }
+  kb.addEventListener("compositionstart", () => (composing = true));
+  kb.addEventListener("compositionend", () => { composing = false; typedChanged(); });
+  kb.addEventListener("input", () => { if (!composing) typedChanged(); });
+  kb.addEventListener("keydown", (e) => {
+    if (e.isComposing || composing) return;
+    if (e.key === "Enter") { e.preventDefault(); clearTyped(); sendKey("Enter"); }
+    else if (e.key === "Backspace" && kb.value === "") sendKey("Backspace"); // nothing here to delete: delete on the page
+    else if (e.key === "Tab") { e.preventDefault(); clearTyped(); sendKey("Tab"); }
+  });
+  const keyboardUp = () => document.activeElement === kb;
+  const kbdShown = (on) => { $("kbd").classList.toggle("on", on); $("kbd").setAttribute("aria-pressed", on); };
+  kb.addEventListener("focus", () => kbdShown(true));
+  kb.addEventListener("blur", () => kbdShown(false));
+  // A tap on the page moves its caret elsewhere; the keyboard stays up for the field it lands in.
+  vp.addEventListener("pointerdown", clearTyped);
+  vp.addEventListener("mousedown", (e) => e.preventDefault());
+
+  // Safari keeps the layout viewport when the keyboard comes up, which would leave the bar under it:
+  // the view takes the visible height instead, so the bar and the Keys panel sit just above the keyboard.
+  const vv = window.visualViewport;
+  function fitVisible() {
+    document.body.style.height = `${vv.height}px`;
+    if (vv.offsetTop) window.scrollTo(0, 0);
+    if (placed) clampPan();
+  }
+  if (vv) { vv.addEventListener("resize", fitVisible); vv.addEventListener("scroll", fitVisible); }
+
+  // The bar's buttons never take focus from the hidden input, so the keyboard stays up across them;
+  // if iOS drops it anyway, the button puts it back from the same tap.
+  let wasUp = false;
+  for (const b of document.querySelectorAll("#bar button")) {
+    b.addEventListener("pointerdown", (e) => { wasUp = keyboardUp(); e.preventDefault(); });
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+  }
+  const keepUp = () => { if (wasUp && !keyboardUp()) kb.focus(); };
+  $("kbd").onclick = () => {
+    if (wasUp) return kb.blur();
+    clearTyped();
+    kb.focus();
+  };
+  $("keys").onclick = () => {
+    const open = $("keypanel").classList.toggle("open");
+    $("keys").classList.toggle("on", open);
+    $("keys").setAttribute("aria-pressed", open);
+    if (placed) clampPan(); // the picture area changed height
+    keepUp();
+  };
+  for (const b of document.querySelectorAll("#keypanel button[data-k]"))
+    b.onclick = () => { clearTyped(); sendKey(b.dataset.k); keepUp(); };
+  for (const b of document.querySelectorAll("#keypanel button[data-scroll]"))
+    b.onclick = () => { send({ t: "scroll", dir: b.dataset.scroll }); keepUp(); };
+
+  $("done").onclick = () => send({ t: "done" });
+  document.addEventListener("touchstart", () => {}, { passive: true }); // lets iOS Safari show :active presses
+  $("giveup").onclick = () => { if (confirm("Give up on this handoff? The agent will stop and ask.")) send({ t: "gave_up" }); };
+</script>

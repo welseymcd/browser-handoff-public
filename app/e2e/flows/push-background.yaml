@@ -1,0 +1,18 @@
+# The reminder tapped while the app is in the background: it opens that handoff's live view.
+appId: ${APP_ID}
+---
+- pressKey: Home
+- runScript:
+    file: push.js
+    env:
+      PUSH: reminder
+- takeScreenshot: push-background
+- tapOn:
+    point: "50%,10%"
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 30000
+- assertVisible: "Can't solve"
+- extendedWaitUntil:
+    visible: "127.0.0.1"
+    timeout: 15000

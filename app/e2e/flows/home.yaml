@@ -1,0 +1,14 @@
+# The icon on the home screen, labelled "Browser Handoff" in full: a screenshot to look at, since the
+# accessibility label is the full name even when the label on screen is cut short.
+appId: ${APP_ID}
+---
+- pressKey: Home
+- repeat:
+    times: 8
+    while:
+      notVisible: "Browser Handoff"
+    commands:
+      - swipe:
+          direction: LEFT
+- assertVisible: "Browser Handoff"
+- takeScreenshot: home
