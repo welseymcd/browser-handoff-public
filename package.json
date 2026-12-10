@@ -1,5 +1,6 @@
 {
   "name": "browser-handoff",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "devDependencies": {

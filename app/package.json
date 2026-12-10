@@ -1,6 +1,7 @@
 {
   "name": "browser-handoff-app",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "main": "index.ts",
   "dependencies": {
     "expo": "~58.1.1",

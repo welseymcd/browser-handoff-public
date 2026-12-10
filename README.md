@@ -304,3 +304,7 @@ Two more suites need a real Chrome, Xvfb and systemd user units, and are not par
   service does worse than the control. It never attempts a puzzle.
 
 `just fmt` formats the code.
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE).
